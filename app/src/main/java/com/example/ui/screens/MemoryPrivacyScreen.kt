@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,13 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,17 +54,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AssistantLanguage
 import com.example.data.local.CommandLogEntity
+import com.example.data.local.IndianGirlVoicePersona
 import com.example.data.local.JarvisUserPreferences
 import com.example.data.local.MemoryCategory
 import com.example.data.local.MemoryEntity
 import com.example.ui.theme.LocalJarvisColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemoryPrivacyScreen(
     preferences: JarvisUserPreferences,
     memories: List<MemoryEntity>,
     commandLogs: List<CommandLogEntity>,
     onLanguageChange: (AssistantLanguage) -> Unit,
+    onAssistantNameChange: (String) -> Unit,
+    onUserAddressNameChange: (String) -> Unit,
+    onVoicePersonaChange: (IndianGirlVoicePersona) -> Unit,
+    onHdHumanVoiceChange: (Boolean) -> Unit,
+    onPreviewVoice: () -> Unit,
     onVoiceFeedbackChange: (Boolean) -> Unit,
     onWakeWordChange: (Boolean) -> Unit,
     onConfirmCallsChange: (Boolean) -> Unit,
@@ -71,6 +84,13 @@ fun MemoryPrivacyScreen(
     val extraColors = LocalJarvisColors.current
     var selectedFilter by remember { mutableStateOf<MemoryCategory?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+
+    var assistantNameInput by remember(preferences.assistantName) {
+        mutableStateOf(preferences.assistantName)
+    }
+    var callingNameInput by remember(preferences.userAddressName) {
+        mutableStateOf(preferences.userAddressName)
+    }
 
     val filteredMemories = remember(memories, selectedFilter) {
         if (selectedFilter == null) memories
@@ -86,14 +106,178 @@ fun MemoryPrivacyScreen(
         item {
             Column(modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 Text(
-                    text = "Memory & Privacy Vault",
+                    text = "Identity, Voice & Memory",
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Text(
-                    text = "Approved personal preferences, language controls, security guardrails & command audit.",
+                    text = "Customize her name, what she calls you, her Indian girl voice, and saved preferences.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // Assistant Name & Calling Me Name Settings
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(1.dp, extraColors.gold.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Face, contentDescription = null, tint = extraColors.gold)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Assistant & Calling Name",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extraColors.gold
+                        )
+                    }
+
+                    // 1. Assistant Name
+                    Text(
+                        text = "Assistant Name (Wake & Display)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = assistantNameInput,
+                            onValueChange = { assistantNameInput = it },
+                            placeholder = { Text("JARVIS / Aanya / Meera") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("assistant_name_input")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onAssistantNameChange(assistantNameInput) },
+                            modifier = Modifier.testTag("save_assistant_name_button")
+                        ) {
+                            Text("Set")
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("JARVIS", "Aanya", "Tara", "Meera", "Diya").forEach { preset ->
+                            FilterChip(
+                                selected = preferences.assistantName.equals(preset, ignoreCase = true),
+                                onClick = {
+                                    assistantNameInput = preset
+                                    onAssistantNameChange(preset)
+                                },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // 2. What she calls you
+                    Text(
+                        text = "What Should She Call You?",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = callingNameInput,
+                            onValueChange = { callingNameInput = it },
+                            placeholder = { Text("Sir / Boss / Your Name") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("calling_name_input")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onUserAddressNameChange(callingNameInput) },
+                            modifier = Modifier.testTag("save_calling_name_button")
+                        ) {
+                            Text("Set")
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Sir", "Boss", "Bhai", "Dost", "Ji", "Krishna").forEach { preset ->
+                            FilterChip(
+                                selected = preferences.userAddressName.equals(preset, ignoreCase = true),
+                                onClick = {
+                                    callingNameInput = preset
+                                    onUserAddressNameChange(preset)
+                                },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pure Human Indian Girl Voice Selection
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(1.dp, extraColors.lotus.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = extraColors.lotus)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Indian Girl Human Voice",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = extraColors.lotus
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onPreviewVoice,
+                            modifier = Modifier.testTag("preview_voice_button")
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Hear Voice")
+                        }
+                    }
+
+                    PreferenceSwitchRow(
+                        title = "Pure Human HD Voice",
+                        subtitle = "Natural expressive Indian girl voice powered by Gemini Speech (falls back to device voice offline)",
+                        checked = preferences.hdHumanVoiceEnabled,
+                        onCheckedChange = onHdHumanVoiceChange
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IndianGirlVoicePersona.entries.forEach { persona ->
+                            FilterChip(
+                                selected = preferences.voicePersona == persona,
+                                onClick = { onVoicePersonaChange(persona) },
+                                label = { Text("${persona.displayName} • ${persona.subtitle.substringBefore(" Indian")}") }
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -107,7 +291,7 @@ fun MemoryPrivacyScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Voice & Language Preferences",
+                        text = "Language & Wake Controls",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -123,15 +307,15 @@ fun MemoryPrivacyScreen(
                     }
 
                     PreferenceSwitchRow(
-                        title = "Wake-Word Standby ('Hey Jarvis')",
-                        subtitle = "Visible hands-free listening for 'Jarvis' (ignores ambient TV/background speech without wake word)",
+                        title = "Wake-Word Standby ('Hey ${preferences.assistantName}')",
+                        subtitle = "Visible hands-free listening for '${preferences.assistantName}' or 'Jarvis'",
                         checked = preferences.wakeWordEnabled,
                         onCheckedChange = onWakeWordChange
                     )
 
                     PreferenceSwitchRow(
-                        title = "Spoken Voice Replies (TTS)",
-                        subtitle = "Speak JARVIS confirmations and results aloud",
+                        title = "Spoken Voice Replies",
+                        subtitle = "Speak confirmations and results aloud",
                         checked = preferences.voiceFeedbackEnabled,
                         onCheckedChange = onVoiceFeedbackChange
                     )
@@ -144,8 +328,8 @@ fun MemoryPrivacyScreen(
                     )
 
                     PreferenceSwitchRow(
-                        title = "Concise Tactical Replies",
-                        subtitle = "Keep responses crisp and direct while executing tasks",
+                        title = "Concise Warm Replies",
+                        subtitle = "Keep responses crisp and natural while executing tasks",
                         checked = preferences.conciseReplies,
                         onCheckedChange = onConciseRepliesChange
                     )
@@ -240,7 +424,7 @@ fun MemoryPrivacyScreen(
 
                     if (filteredMemories.isEmpty()) {
                         Text(
-                            text = "No saved memories here yet. Say \"Jarvis, remember my CapCut preference is 1080p 60fps\" or tap Add above.",
+                            text = "No saved memories here yet. Say \"${preferences.assistantName}, remember my CapCut preference is 1080p 60fps\" or tap Add above.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -332,7 +516,7 @@ fun MemoryPrivacyScreen(
                         }
                         Text(text = "You: ${log.userUtterance}", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            text = "JARVIS: ${log.jarvisReply}",
+                            text = "${preferences.assistantName}: ${log.jarvisReply}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

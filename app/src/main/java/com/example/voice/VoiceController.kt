@@ -2,6 +2,10 @@ package com.example.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,12 +14,35 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice as AndroidTtsVoice
 import android.util.Log
 import com.example.data.local.AssistantLanguage
+import com.example.data.local.IndianGirlVoicePersona
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.InlineDataPart
+import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.SpeechConfig
+import com.google.firebase.ai.type.Voice as GeminiVoice
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.util.Locale
+import kotlin.math.sqrt
 
 enum class VoiceStatus {
     IDLE,
@@ -31,13 +58,22 @@ class VoiceController(
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var currentLanguage = AssistantLanguage.HINGLISH
+    private var currentPersona = IndianGirlVoicePersona.AANYA
+    private var customAssistantName = "JARVIS"
     private var wakeStandbyActive = false
     private var isSingleShotCapture = false
+
+    private var speakJob: Job? = null
+    private var activeAudioTrack: AudioTrack? = null
+    private var activeMediaPlayer: MediaPlayer? = null
+
+    private val ttsModelsByKey = mutableMapOf<String, GenerativeModel>()
 
     private val _voiceStatus = MutableStateFlow(VoiceStatus.IDLE)
     val voiceStatus: StateFlow<VoiceStatus> = _voiceStatus.asStateFlow()
@@ -55,31 +91,43 @@ class VoiceController(
         initTextToSpeech()
     }
 
+    @OptIn(PublicPreviewAPI::class)
+    private fun getOrCreateGeminiTtsModel(
+        persona: IndianGirlVoicePersona,
+        language: AssistantLanguage
+    ): GenerativeModel {
+        val key = "${persona.geminiVoiceName}_${language.localeTag}"
+        return ttsModelsByKey.getOrPut(key) {
+            Firebase.ai.generativeModel(
+                modelName = "gemini-3.1-flash-tts-preview",
+                generationConfig = generationConfig {
+                    responseModalities = listOf(ResponseModality.AUDIO)
+                    speechConfig = SpeechConfig(
+                        voice = GeminiVoice(persona.geminiVoiceName),
+                        languageCode = language.localeTag
+                    )
+                }
+            )
+        }
+    }
+
     private fun initTextToSpeech() {
         tts = TextToSpeech(appContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 ttsReady = true
-                applyTtsLanguage(currentLanguage)
+                applyLocalTtsLanguageAndFemaleVoice(currentLanguage)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         _voiceStatus.value = VoiceStatus.SPEAKING
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        mainHandler.post {
-                            if (wakeStandbyActive) {
-                                startRecognizerInternal(singleShot = false)
-                            } else {
-                                _voiceStatus.value = VoiceStatus.IDLE
-                            }
-                        }
+                        mainHandler.post { onSpeechPlaybackFinished() }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        mainHandler.post {
-                            _voiceStatus.value = if (wakeStandbyActive) VoiceStatus.WAKE_STANDBY else VoiceStatus.IDLE
-                        }
+                        mainHandler.post { onSpeechPlaybackFinished() }
                     }
                 })
             } else {
@@ -88,12 +136,18 @@ class VoiceController(
         }
     }
 
-    fun setLanguage(language: AssistantLanguage) {
+    fun updateVoiceSettings(
+        language: AssistantLanguage,
+        persona: IndianGirlVoicePersona,
+        assistantName: String
+    ) {
         currentLanguage = language
-        applyTtsLanguage(language)
+        currentPersona = persona
+        customAssistantName = assistantName.ifBlank { "JARVIS" }
+        applyLocalTtsLanguageAndFemaleVoice(language)
     }
 
-    private fun applyTtsLanguage(language: AssistantLanguage) {
+    private fun applyLocalTtsLanguageAndFemaleVoice(language: AssistantLanguage) {
         if (!ttsReady) return
         val locale = when (language) {
             AssistantLanguage.HINDI -> Locale("hi", "IN")
@@ -103,20 +157,223 @@ class VoiceController(
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
             tts?.setLanguage(Locale.US)
         }
-        tts?.setSpeechRate(1.03f)
+        selectBestIndianFemaleVoice(locale)
+        tts?.setPitch(1.08f)
+        tts?.setSpeechRate(0.97f)
     }
 
-    fun speak(text: String, enabled: Boolean) {
-        if (!enabled || !ttsReady || text.isBlank()) return
-        mainHandler.post {
-            stopRecognizerInternal()
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_${System.currentTimeMillis()}")
+    private fun selectBestIndianFemaleVoice(targetLocale: Locale) {
+        val available: Set<AndroidTtsVoice> = runCatching { tts?.voices }.getOrNull().orEmpty()
+        if (available.isEmpty()) return
+
+        val indianVoices = available.filter {
+            it.locale.country.equals("IN", ignoreCase = true) ||
+                it.locale.language.equals(targetLocale.language, ignoreCase = true)
         }
+        val femaleHints = listOf("female", "woman", "-f-", "hia", "hie", "hid", "ene", "inf", "wavenet-a", "wavenet-d", "neural2-a", "neural2-d")
+        val chosen = indianVoices.firstOrNull { v ->
+            val lower = v.name.lowercase()
+            femaleHints.any { hint -> lower.contains(hint) }
+        } ?: indianVoices.firstOrNull()
+
+        if (chosen != null) {
+            runCatching { tts?.voice = chosen }
+        }
+    }
+
+    fun speak(text: String, enabled: Boolean, useHdHumanVoice: Boolean = true) {
+        if (!enabled || text.isBlank()) return
+        mainHandler.post {
+            stopSpeechPlaybackOnly()
+            stopRecognizerInternal()
+
+            if (useHdHumanVoice) {
+                speakJob = audioScope.launch {
+                    val hdPlayed = trySpeakWithGeminiHumanVoice(text)
+                    if (!hdPlayed && isActive) {
+                        speakWithLocalTts(text)
+                    }
+                }
+            } else {
+                speakWithLocalTts(text)
+            }
+        }
+    }
+
+    private suspend fun trySpeakWithGeminiHumanVoice(text: String): Boolean {
+        return try {
+            _voiceStatus.value = VoiceStatus.SPEAKING
+            val model = getOrCreateGeminiTtsModel(currentPersona, currentLanguage)
+            val response = withTimeout(12_000L) {
+                model.generateContent(text)
+            }
+            val audioPart = response.candidates
+                .firstOrNull()
+                ?.content
+                ?.parts
+                ?.filterIsInstance<InlineDataPart>()
+                ?.firstOrNull { it.mimeType.startsWith("audio/", ignoreCase = true) }
+
+            if (audioPart == null || audioPart.inlineData.isEmpty()) {
+                Log.w(TAG, "Gemini TTS returned no inline audio part; falling back to local TTS")
+                return false
+            }
+
+            playAudioBytes(audioPart.inlineData, audioPart.mimeType)
+            onSpeechPlaybackFinished()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Gemini HD TTS unavailable (${e.localizedMessage}); falling back to local Indian female TTS")
+            false
+        }
+    }
+
+    private suspend fun playAudioBytes(bytes: ByteArray, mimeType: String) = withContext(Dispatchers.IO) {
+        val lowerMime = mimeType.lowercase()
+        if (lowerMime.contains("pcm") || lowerMime.contains("l16")) {
+            val rateMatch = Regex("rate=(\\d+)").find(lowerMime)
+            val sampleRate = rateMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 24000
+            playPcm16Mono(bytes, sampleRate)
+        } else {
+            val ext = when {
+                lowerMime.contains("wav") -> "wav"
+                lowerMime.contains("ogg") -> "ogg"
+                else -> "mp3"
+            }
+            playEncodedAudioFile(bytes, ext)
+        }
+    }
+
+    private suspend fun playPcm16Mono(pcmBytes: ByteArray, sampleRate: Int) = withContext(Dispatchers.IO) {
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(4096)
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(minBuf)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+        activeAudioTrack = track
+        try {
+            track.play()
+            var offset = 0
+            val chunkSize = 2048
+            while (offset < pcmBytes.size && isActive) {
+                val len = minOf(chunkSize, pcmBytes.size - offset)
+                _rmsLevel.value = computePcmRms(pcmBytes, offset, len)
+                val written = track.write(pcmBytes, offset, len, AudioTrack.WRITE_BLOCKING)
+                if (written <= 0) break
+                offset += written
+            }
+            runCatching { track.stop() }
+        } finally {
+            _rmsLevel.value = 0f
+            runCatching { track.release() }
+            if (activeAudioTrack === track) activeAudioTrack = null
+        }
+    }
+
+    private fun computePcmRms(buf: ByteArray, offset: Int, len: Int): Float {
+        var sumSq = 0.0
+        var samples = 0
+        var i = offset
+        while (i + 1 < offset + len) {
+            val lo = buf[i].toInt() and 0xFF
+            val hi = buf[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val norm = sample / 32768.0
+            sumSq += norm * norm
+            samples++
+            i += 2
+        }
+        if (samples == 0) return 0f
+        val rms = sqrt(sumSq / samples).toFloat()
+        return (rms * 3.8f).coerceIn(0f, 1f)
+    }
+
+    private suspend fun playEncodedAudioFile(bytes: ByteArray, ext: String) = withContext(Dispatchers.IO) {
+        val tempFile = File(appContext.cacheDir, "jarvis_voice_${System.currentTimeMillis()}.$ext")
+        tempFile.writeBytes(bytes)
+        val latch = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val player = MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            setDataSource(tempFile.absolutePath)
+            setOnCompletionListener { latch.complete(Unit) }
+            setOnErrorListener { _, _, _ ->
+                latch.complete(Unit)
+                true
+            }
+            prepare()
+            start()
+        }
+        activeMediaPlayer = player
+        try {
+            latch.await()
+        } finally {
+            runCatching {
+                player.stop()
+                player.release()
+            }
+            if (activeMediaPlayer === player) activeMediaPlayer = null
+            runCatching { tempFile.delete() }
+        }
+    }
+
+    private fun speakWithLocalTts(text: String) {
+        if (!ttsReady) {
+            onSpeechPlaybackFinished()
+            return
+        }
+        _voiceStatus.value = VoiceStatus.SPEAKING
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_${System.currentTimeMillis()}")
+    }
+
+    private fun onSpeechPlaybackFinished() {
+        _rmsLevel.value = 0f
+        if (wakeStandbyActive) {
+            startRecognizerInternal(singleShot = false)
+        } else {
+            _voiceStatus.value = VoiceStatus.IDLE
+        }
+    }
+
+    private fun stopSpeechPlaybackOnly() {
+        speakJob?.cancel()
+        speakJob = null
+        runCatching { activeAudioTrack?.pause(); activeAudioTrack?.flush(); activeAudioTrack?.release() }
+        activeAudioTrack = null
+        runCatching { activeMediaPlayer?.stop(); activeMediaPlayer?.release() }
+        activeMediaPlayer = null
+        tts?.stop()
+        _rmsLevel.value = 0f
     }
 
     fun stopSpeaking() {
         mainHandler.post {
-            tts?.stop()
+            stopSpeechPlaybackOnly()
             if (_voiceStatus.value == VoiceStatus.SPEAKING) {
                 _voiceStatus.value = if (wakeStandbyActive) VoiceStatus.WAKE_STANDBY else VoiceStatus.IDLE
             }
@@ -129,7 +386,7 @@ class VoiceController(
                 onVoiceError("Speech recognition service is unavailable on this device. Please type your command below.")
                 return@post
             }
-            tts?.stop()
+            stopSpeechPlaybackOnly()
             isSingleShotCapture = true
             startRecognizerInternal(singleShot = true)
         }
@@ -192,7 +449,7 @@ class VoiceController(
                     if (singleShot) {
                         _voiceStatus.value = if (wakeStandbyActive) VoiceStatus.WAKE_STANDBY else VoiceStatus.IDLE
                         if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_CLIENT) {
-                            onVoiceError("Voice input error (${speechErrorText(error)}). You can tap the mic again or type.")
+                            onVoiceError("Voice input error (${speechErrorText(error)}). You can tap the portrait again or type.")
                         }
                         if (wakeStandbyActive) {
                             mainHandler.postDelayed({ startRecognizerInternal(singleShot = false) }, 600L)
@@ -219,7 +476,7 @@ class VoiceController(
                     } else if (wakeStandbyActive) {
                         if (containsWakeWord(spoken)) {
                             val stripped = stripWakeWord(spoken)
-                            val payload = if (stripped.isBlank()) "Hey Jarvis" else stripped
+                            val payload = if (stripped.isBlank()) "Hey $customAssistantName" else stripped
                             onWakeCommandCaptured(payload)
                         } else {
                             mainHandler.postDelayed({ startRecognizerInternal(singleShot = false) }, 450L)
@@ -265,12 +522,15 @@ class VoiceController(
 
     private fun containsWakeWord(text: String): Boolean {
         val lower = text.lowercase()
-        return WAKE_PATTERNS.any { lower.contains(it) }
+        val customLower = customAssistantName.trim().lowercase()
+        return WAKE_PATTERNS.any { lower.contains(it) } ||
+            (customLower.length >= 2 && lower.contains(customLower))
     }
 
     private fun stripWakeWord(text: String): String {
+        val customEscaped = Regex.escape(customAssistantName.trim())
         return text
-            .replace(Regex("^(hey|ok|okay|hi|hello)?\\s*(jarvis|जार्विस)[,:\\s]*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(hey|ok|okay|hi|hello)?\\s*(jarvis|जार्विस|$customEscaped)[,:\\s]*", RegexOption.IGNORE_CASE), "")
             .trim()
     }
 
@@ -285,10 +545,11 @@ class VoiceController(
     fun release() {
         mainHandler.removeCallbacksAndMessages(null)
         wakeStandbyActive = false
+        stopSpeechPlaybackOnly()
         stopRecognizerInternal()
-        tts?.stop()
         tts?.shutdown()
         tts = null
+        audioScope.cancel()
     }
 
     companion object {

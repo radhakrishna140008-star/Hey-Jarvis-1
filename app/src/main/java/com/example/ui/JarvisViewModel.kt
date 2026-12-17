@@ -15,7 +15,9 @@ import com.example.automation.JarvisAccessibilityService
 import com.example.data.local.AssistantLanguage
 import com.example.data.local.CommandLogEntity
 import com.example.data.local.ExecutionStatus
+import com.example.data.local.IndianGirlVoicePersona
 import com.example.data.local.JarvisDatabase
+import com.example.data.local.JarvisUserPreferences
 import com.example.data.local.MemoryCategory
 import com.example.data.local.MemoryEntity
 import com.example.data.local.PreferencesRepository
@@ -64,7 +66,7 @@ data class JarvisUiState(
     val conversation: List<ConversationEntry> = listOf(
         ConversationEntry(
             isUser = false,
-            text = "Yes Sir, JARVIS online. Hinglish, Hindi ya English mein command dijiye.",
+            text = "Namaste! Main aapki personal AI assistant hoon. Hinglish, Hindi ya English mein command dijiye.",
             statusBadge = "READY"
         )
     ),
@@ -91,7 +93,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     val userPreferences = prefsRepo.preferencesFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.example.data.local.JarvisUserPreferences()
+        initialValue = JarvisUserPreferences()
     )
 
     val memories: StateFlow<List<MemoryEntity>> = memoryDao.observeAllMemories().stateIn(
@@ -144,9 +146,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             userPreferences.collect { prefs ->
-                voiceController.setLanguage(prefs.language)
+                voiceController.updateVoiceSettings(
+                    language = prefs.language,
+                    persona = prefs.voicePersona,
+                    assistantName = prefs.assistantName
+                )
             }
         }
+    }
+
+    private fun callerName(): String = userPreferences.value.userAddressName.ifBlank { "Sir" }
+    private fun botName(): String = userPreferences.value.assistantName.ifBlank { "JARVIS" }
+
+    private fun speakIfEnabled(text: String) {
+        val prefs = userPreferences.value
+        voiceController.speak(
+            text = text,
+            enabled = prefs.voiceFeedbackEnabled,
+            useHdHumanVoice = prefs.hdHumanVoiceEnabled
+        )
     }
 
     fun refreshTelemetry() {
@@ -160,9 +178,51 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun setLanguage(language: AssistantLanguage) {
         viewModelScope.launch {
             prefsRepo.setLanguage(language)
-            voiceController.setLanguage(language)
-            _uiState.update { it.copy(statusToast = "Primary language switched to ${language.displayName}, Sir.") }
+            _uiState.update { it.copy(statusToast = "Language switched to ${language.displayName}, ${callerName()}.") }
         }
+    }
+
+    fun setAssistantName(name: String) {
+        viewModelScope.launch {
+            prefsRepo.setAssistantName(name)
+            _uiState.update { it.copy(statusToast = "Assistant name updated to ${name.trim().ifBlank { "JARVIS" }}.") }
+        }
+    }
+
+    fun setUserAddressName(name: String) {
+        viewModelScope.launch {
+            val clean = name.trim().ifBlank { "Sir" }
+            prefsRepo.setUserAddressName(clean)
+            _uiState.update { it.copy(statusToast = "I will call you $clean from now on!") }
+        }
+    }
+
+    fun setVoicePersona(persona: IndianGirlVoicePersona) {
+        viewModelScope.launch {
+            prefsRepo.setVoicePersona(persona)
+            _uiState.update { it.copy(statusToast = "Voice changed to ${persona.displayName} (${persona.subtitle}).") }
+        }
+    }
+
+    fun setHdHumanVoiceEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setHdHumanVoiceEnabled(enabled)
+            _uiState.update {
+                it.copy(
+                    statusToast = if (enabled) "Pure Human Indian Voice (HD) enabled." else "Fast Device Voice enabled."
+                )
+            }
+        }
+    }
+
+    fun previewVoiceSample() {
+        val prefs = userPreferences.value
+        val sample = when (prefs.language) {
+            AssistantLanguage.HINDI -> "नमस्ते ${prefs.userAddressName}, मैं ${prefs.assistantName} हूँ। बताइए, आपकी क्या मदद करूँ?"
+            AssistantLanguage.ENGLISH -> "Hello ${prefs.userAddressName}, I am ${prefs.assistantName}. How may I assist you today?"
+            AssistantLanguage.HINGLISH -> "Hello ${prefs.userAddressName}, main ${prefs.assistantName} bol rahi hoon. Bataiye aaj kya help karoon?"
+        }
+        speakIfEnabled(sample)
     }
 
     fun setVoiceFeedbackEnabled(enabled: Boolean) {
@@ -203,21 +263,21 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     content = contentText.trim()
                 )
             )
-            _uiState.update { it.copy(statusToast = "Saved to JARVIS Memory, Sir.") }
+            _uiState.update { it.copy(statusToast = "Saved to Memory, ${callerName()}.") }
         }
     }
 
     fun deleteMemory(id: Long) {
         viewModelScope.launch {
             memoryDao.deleteMemoryById(id)
-            _uiState.update { it.copy(statusToast = "Memory entry removed, Sir.") }
+            _uiState.update { it.copy(statusToast = "Memory entry removed, ${callerName()}.") }
         }
     }
 
     fun clearAllMemories() {
         viewModelScope.launch {
             memoryDao.clearAllMemories()
-            _uiState.update { it.copy(statusToast = "All saved preferences cleared, Sir.") }
+            _uiState.update { it.copy(statusToast = "All saved preferences cleared, ${callerName()}.") }
         }
     }
 
@@ -225,7 +285,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val command = rawInput.trim()
         if (command.isBlank()) return
 
-        // Check quick voice confirmation when a PendingConfirmation is active
         val pending = _uiState.value.pendingConfirmation
         if (pending != null) {
             val lower = command.lowercase()
@@ -239,12 +298,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        // Fast wake-only greeting without unnecessary latency
-        if (command.lowercase() in listOf("jarvis", "hey jarvis", "ok jarvis", "hi jarvis")) {
-            val greet = "Yes Sir, how can I help you?"
+        val wakeLower = command.lowercase()
+        val botLower = botName().lowercase()
+        if (wakeLower in listOf("jarvis", "hey jarvis", "ok jarvis", "hi jarvis", botLower, "hey $botLower", "hi $botLower")) {
+            val greet = "Yes ${callerName()}, bataiye main aapki kya help kar sakti hoon?"
             appendMessage(isUser = true, text = command)
             appendMessage(isUser = false, text = greet, statusBadge = "ACTIVE")
-            voiceController.speak(greet, userPreferences.value.voiceFeedbackEnabled)
+            speakIfEnabled(greet)
             return
         }
 
@@ -261,6 +321,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     utterance = command,
                     history = chatHistory.toList(),
                     preferredLanguage = prefs.language,
+                    assistantName = prefs.assistantName,
+                    userAddressName = prefs.userAddressName,
                     conciseReplies = prefs.conciseReplies,
                     telemetry = telemetry,
                     memories = savedMemories
@@ -276,7 +338,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 processAiPlan(command, plan)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI planning timed out", e)
-                val msg = "Sir, AI response timed out. Please check your connection and try again."
+                val msg = "${callerName()}, AI response timed out. Please check your connection and try again."
                 _uiState.update { it.copy(processingState = AiProcessingState.Error(msg)) }
                 appendMessage(isUser = false, text = msg, statusBadge = "TIMEOUT", isError = true)
             } catch (e: CancellationException) {
@@ -287,7 +349,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(processingState = AiProcessingState.Error(errMsg)) }
                 appendMessage(
                     isUser = false,
-                    text = "Sir, I encountered an AI error: $errMsg",
+                    text = "${callerName()}, I encountered an AI error: $errMsg",
                     statusBadge = "ERROR",
                     isError = true
                 )
@@ -302,15 +364,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             plan.steps.any { it.actionType == "SAVE_MEMORY" }
         ) {
             val blockMsg = plan.reply.ifBlank {
-                "Sir, for your security I cannot store passwords, OTPs, PINs, or banking credentials."
+                "${callerName()}, for your security I cannot store passwords, OTPs, PINs, or banking credentials."
             }
             appendMessage(isUser = false, text = blockMsg, statusBadge = "BLOCKED")
-            voiceController.speak(blockMsg, userPreferences.value.voiceFeedbackEnabled)
+            speakIfEnabled(blockMsg)
             logCommand(originalCommand, blockMsg, "Security filter triggered", ExecutionStatus.BLOCKED)
             return
         }
 
-        // Check whether any step requires user confirmation before execution
         val sensitiveStep = plan.steps.firstOrNull { step ->
             when (step.actionType) {
                 "SEND_WHATSAPP_MESSAGE" -> true
@@ -325,12 +386,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val msgTarget = plan.steps.firstOrNull { it.actionType == "PREPARE_MESSAGE" }?.target
             val contacts = if (!msgTarget.isNullOrBlank()) deviceController.findContactsByName(msgTarget) else emptyList()
             val replyText = if (contacts.isNotEmpty() && !msgTarget.isNullOrBlank()) {
-                "Sir, ${contacts.first().displayName} has been found. What message should I send?"
+                "${callerName()}, ${contacts.first().displayName} mil gaye hain. Kya message bhejna hai?"
             } else {
                 plan.reply
             }
             appendMessage(isUser = false, text = replyText, statusBadge = "CLARIFY")
-            voiceController.speak(replyText, userPreferences.value.voiceFeedbackEnabled)
+            speakIfEnabled(replyText)
             return
         }
 
@@ -357,12 +418,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             appendMessage(isUser = false, text = summary, statusBadge = "CONFIRM")
-            voiceController.speak(summary, userPreferences.value.voiceFeedbackEnabled)
+            speakIfEnabled(summary)
             logCommand(originalCommand, summary, plan.steps.joinToString(" -> ") { it.actionType }, ExecutionStatus.AWAITING_CONFIRMATION)
             return
         }
 
-        // Execute non-sensitive / read / navigation / launch steps sequentially
         executeStepsAndReport(originalCommand, plan.reply, plan.steps)
     }
 
@@ -375,22 +435,23 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val contactHint = contacts.firstOrNull()?.let { " (${it.displayName}: ${it.phoneNumber})" }.orEmpty()
             return "${plan.confirmationSummary}$contactHint"
         }
+        val whoName = callerName()
         return when (sensitiveStep?.actionType) {
             "SEND_WHATSAPP_MESSAGE" -> {
                 val who = contacts.firstOrNull()?.let { "${it.displayName} (${it.phoneNumber})" }
                     ?: sensitiveStep.target.ifBlank { "selected contact" }
-                "Sir, ready to send WhatsApp message to $who: \"${sensitiveStep.queryOrText}\". Please confirm."
+                "$whoName, ready to send WhatsApp message to $who: \"${sensitiveStep.queryOrText}\". Please confirm."
             }
             "CALL_CONTACT" -> {
                 if (contacts.size > 1) {
-                    "Sir, multiple contacts matched '${sensitiveStep.target}'. Please choose the exact contact below to call."
+                    "$whoName, multiple contacts matched '${sensitiveStep.target}'. Please choose the exact contact below to call."
                 } else {
                     val who = contacts.firstOrNull()?.let { "${it.displayName} (${it.phoneNumber})" }
                         ?: sensitiveStep.target
-                    "Sir, please confirm calling $who."
+                    "$whoName, please confirm calling $who."
                 }
             }
-            "CAPCUT_ACTION" -> "Sir, please confirm CapCut '${sensitiveStep.target}' action to protect your original project."
+            "CAPCUT_ACTION" -> "$whoName, please confirm CapCut '${sensitiveStep.target}' action to protect your original project."
             else -> plan.confirmationSummary.ifBlank { plan.reply }
         }
     }
@@ -430,7 +491,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
             executeStepsAndReport(
                 originalCommand = pending.originalCommand,
-                aiReply = "Confirmed, Sir. Executing now.",
+                aiReply = "Confirmed, ${callerName()}. Executing now.",
                 steps = adjustedSteps,
                 overrideContact = pending.selectedContact
             )
@@ -440,9 +501,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelPendingAction() {
         val pending = _uiState.value.pendingConfirmation ?: return
         _uiState.update { it.copy(pendingConfirmation = null) }
-        val reply = "Understood, Sir. Action cancelled."
+        val reply = "Understood, ${callerName()}. Action cancelled."
         appendMessage(isUser = false, text = reply, statusBadge = "CANCELLED")
-        voiceController.speak(reply, userPreferences.value.voiceFeedbackEnabled)
+        speakIfEnabled(reply)
         viewModelScope.launch {
             logCommand(pending.originalCommand, reply, "Cancelled by user", ExecutionStatus.BLOCKED)
         }
@@ -456,7 +517,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         if (steps.isEmpty() || steps.all { it.actionType == "NONE" }) {
             appendMessage(isUser = false, text = aiReply, statusBadge = "INFO")
-            voiceController.speak(aiReply, userPreferences.value.voiceFeedbackEnabled)
+            speakIfEnabled(aiReply)
             logCommand(originalCommand, aiReply, "Conversational reply", ExecutionStatus.SUCCESS)
             return
         }
@@ -497,7 +558,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             stepOutcomes = outcomes,
             isError = allFailed && outcomes.none { it.guidanceSteps.isNotEmpty() }
         )
-        voiceController.speak(finalReply, userPreferences.value.voiceFeedbackEnabled)
+        speakIfEnabled(finalReply)
         refreshTelemetry()
         logCommand(
             originalCommand,
@@ -549,7 +610,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     ActionExecutionResult(
                         success = false,
-                        detail = "Sir, I couldn't find '${step.target}' in your contacts (or Contacts permission is not granted).",
+                        detail = "${callerName()}, I couldn't find '${step.target}' in your contacts (or Contacts permission is not granted).",
                         needsPermission = if (!deviceController.hasPermission(android.Manifest.permission.READ_CONTACTS)) {
                             android.Manifest.permission.READ_CONTACTS
                         } else null
@@ -580,16 +641,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             content = contentToSave
                         )
                     )
-                    ActionExecutionResult(true, "Remembered in ${cat.label}: \"$contentToSave\", Sir.")
+                    ActionExecutionResult(true, "Remembered in ${cat.label}: \"$contentToSave\", ${callerName()}.")
                 }
             }
             "RECALL_MEMORY" -> {
                 val all = memoryDao.getAllMemoriesOnce()
                 if (all.isEmpty()) {
-                    ActionExecutionResult(true, "Sir, you haven't saved any personal preferences yet.")
+                    ActionExecutionResult(true, "${callerName()}, you haven't saved any personal preferences yet.")
                 } else {
                     val summary = all.take(5).joinToString("; ") { "${it.title}: ${it.content}" }
-                    ActionExecutionResult(true, "Sir, here is what you asked me to remember: $summary")
+                    ActionExecutionResult(true, "${callerName()}, here is what you asked me to remember: $summary")
                 }
             }
             "DELETE_MEMORY" -> {
@@ -600,9 +661,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (match != null) {
                     memoryDao.deleteMemoryById(match.id)
-                    ActionExecutionResult(true, "Deleted memory '${match.title}', Sir.")
+                    ActionExecutionResult(true, "Deleted memory '${match.title}', ${callerName()}.")
                 } else {
-                    ActionExecutionResult(false, "Sir, I could not find a saved memory matching '$query'.")
+                    ActionExecutionResult(false, "${callerName()}, I could not find a saved memory matching '$query'.")
                 }
             }
             else -> ActionExecutionResult(false, "Unsupported action: ${step.actionType}")

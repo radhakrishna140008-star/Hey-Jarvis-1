@@ -107,14 +107,14 @@ fun CoreScreen(
         }
     }
 
-    val quickCommands = remember {
+    val quickCommands = remember(preferences.assistantName) {
         listOf(
             "Instagram kholo",
             "Brightness 50% karo",
             "CapCut mein editing karo",
             "YouTube par coding lecture search karo",
             "Rahul ko WhatsApp message bhejo",
-            "Jarvis, remember my CapCut preference 1080p 60fps"
+            "${preferences.assistantName}, remember my CapCut preference 1080p 60fps"
         )
     }
 
@@ -125,7 +125,7 @@ fun CoreScreen(
                 Brush.verticalGradient(
                     colors = listOf(
                         MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                         MaterialTheme.colorScheme.background
                     )
                 )
@@ -148,22 +148,14 @@ fun CoreScreen(
             ) {
                 Column {
                     Text(
-                        text = "J.A.R.V.I.S",
+                        text = preferences.assistantName.uppercase(),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (uiState.telemetry?.accessibilityConnected == true) {
-                            "SYSTEM LINK: FULL CONTROL"
-                        } else {
-                            "SYSTEM LINK: STANDARD"
-                        },
+                        text = "CALLING YOU: ${preferences.userAddressName.uppercase()} • ${preferences.voicePersona.displayName.uppercase()}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (uiState.telemetry?.accessibilityConnected == true) {
-                            extraColors.verified
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        color = extraColors.gold
                     )
                 }
 
@@ -191,7 +183,7 @@ fun CoreScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Hearing,
-                            contentDescription = "Toggle Hey Jarvis wake-word standby",
+                            contentDescription = "Toggle ${preferences.assistantName} wake-word standby",
                             tint = if (preferences.wakeWordEnabled) {
                                 extraColors.warning
                             } else {
@@ -210,7 +202,7 @@ fun CoreScreen(
                             } else {
                                 Icons.Filled.VolumeOff
                             },
-                            contentDescription = "Toggle JARVIS voice replies",
+                            contentDescription = "Toggle ${preferences.assistantName} voice replies",
                             tint = if (preferences.voiceFeedbackEnabled) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -221,7 +213,7 @@ fun CoreScreen(
                 }
             }
 
-            // Holographic Voice Core
+            // Animated Talking Character Centerpiece
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,6 +222,7 @@ fun CoreScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     JarvisOrb(
+                        assistantName = preferences.assistantName,
                         voiceStatus = uiState.voiceStatus,
                         aiState = uiState.processingState,
                         rmsLevel = uiState.rmsLevel,
@@ -284,6 +277,7 @@ fun CoreScreen(
             ) {
                 items(uiState.conversation, key = { it.id }) { entry ->
                     ConversationBubble(
+                        assistantName = preferences.assistantName,
                         entry = entry,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                         onOpenWriteSettings = onOpenWriteSettings,
@@ -329,9 +323,9 @@ fun CoreScreen(
                     placeholder = {
                         Text(
                             text = when (preferences.language) {
-                                AssistantLanguage.HINDI -> "जार्विस को कमांड दें..."
-                                AssistantLanguage.ENGLISH -> "Command JARVIS..."
-                                AssistantLanguage.HINGLISH -> "Jarvis ko Hinglish ya English mein bolein..."
+                                AssistantLanguage.HINDI -> "${preferences.assistantName} को कमांड दें..."
+                                AssistantLanguage.ENGLISH -> "Command ${preferences.assistantName}..."
+                                AssistantLanguage.HINGLISH -> "${preferences.assistantName} ko Hinglish ya English mein bolein..."
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -512,6 +506,7 @@ private fun PendingConfirmationCard(
 
 @Composable
 private fun ConversationBubble(
+    assistantName: String,
     entry: ConversationEntry,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenWriteSettings: () -> Unit,
@@ -545,7 +540,7 @@ private fun ConversationBubble(
                 if (!entry.isUser && !entry.statusBadge.isNullOrBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "JARVIS • ${entry.statusBadge}",
+                            text = "${assistantName.uppercase()} • ${entry.statusBadge}",
                             style = MaterialTheme.typography.labelSmall,
                             color = when (entry.statusBadge) {
                                 "DONE", "ACTIVE", "READY" -> extraColors.verified
