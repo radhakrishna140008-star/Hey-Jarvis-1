@@ -1,0 +1,6 @@
+{
+  "name": "JARVIS",
+  "description": "Advanced AI personal Android voice assistant supporting Hindi, Hinglish, and English for device control, messaging, calling, social media, CapCut editing guidance, and preference memory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

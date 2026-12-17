@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="accessibility_service_label">JARVIS Assistant Control</string>
+    <string name="accessibility_service_description">Allows JARVIS to navigate screens, scroll Reels or feeds, tap supported controls, and assist with CapCut editing only when you issue a command.</string>
+    <string name="nav_core">Core</string>
+    <string name="nav_controls">Controls</string>
+    <string name="nav_capcut">CapCut</string>
+    <string name="nav_memory">Memory</string>
+    <string name="mic_listen_cd">Activate JARVIS voice listener</string>
+    <string name="send_command_cd">Send command to JARVIS</string>
+    <string name="approve_action">Confirm &amp; Execute</string>
+    <string name="cancel_action">Cancel</string>
+</resources>
