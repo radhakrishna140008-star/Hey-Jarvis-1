@@ -39,6 +39,8 @@ data class JarvisUserPreferences(
     val hdHumanVoiceEnabled: Boolean = true,
     val voiceFeedbackEnabled: Boolean = true,
     val wakeWordEnabled: Boolean = false,
+    val backgroundModeEnabled: Boolean = false,
+    val friendlyCompanionMode: Boolean = true,
     val confirmBeforeOutgoingCalls: Boolean = true,
     val conciseReplies: Boolean = true
 )
@@ -52,6 +54,8 @@ class PreferencesRepository(private val context: Context) {
         val HD_HUMAN_VOICE = booleanPreferencesKey("hd_human_voice_enabled")
         val VOICE_FEEDBACK = booleanPreferencesKey("voice_feedback_enabled")
         val WAKE_WORD = booleanPreferencesKey("wake_word_enabled")
+        val BACKGROUND_MODE = booleanPreferencesKey("background_mode_enabled")
+        val FRIENDLY_COMPANION = booleanPreferencesKey("friendly_companion_mode")
         val CONFIRM_CALL = booleanPreferencesKey("confirm_before_call")
         val CONCISE_REPLIES = booleanPreferencesKey("concise_replies")
     }
@@ -73,6 +77,8 @@ class PreferencesRepository(private val context: Context) {
             hdHumanVoiceEnabled = prefs[Keys.HD_HUMAN_VOICE] ?: true,
             voiceFeedbackEnabled = prefs[Keys.VOICE_FEEDBACK] ?: true,
             wakeWordEnabled = prefs[Keys.WAKE_WORD] ?: false,
+            backgroundModeEnabled = prefs[Keys.BACKGROUND_MODE] ?: false,
+            friendlyCompanionMode = prefs[Keys.FRIENDLY_COMPANION] ?: true,
             confirmBeforeOutgoingCalls = prefs[Keys.CONFIRM_CALL] ?: true,
             conciseReplies = prefs[Keys.CONCISE_REPLIES] ?: true
         )
@@ -106,6 +112,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setWakeWordEnabled(enabled: Boolean) {
         context.jarvisDataStore.edit { it[Keys.WAKE_WORD] = enabled }
+    }
+
+    suspend fun setBackgroundModeEnabled(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.BACKGROUND_MODE] = enabled }
+    }
+
+    suspend fun setFriendlyCompanionMode(enabled: Boolean) {
+        context.jarvisDataStore.edit { it[Keys.FRIENDLY_COMPANION] = enabled }
     }
 
     suspend fun setConfirmBeforeOutgoingCalls(enabled: Boolean) {

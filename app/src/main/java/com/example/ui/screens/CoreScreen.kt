@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SettingsAccessibility
@@ -63,7 +65,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -85,6 +89,7 @@ fun CoreScreen(
     preferences: JarvisUserPreferences,
     onVoiceOrbTap: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onToggleBackgroundMode: (Boolean) -> Unit,
     onToggleVoiceFeedback: (Boolean) -> Unit,
     onCycleLanguage: () -> Unit,
     onSendCommand: (String) -> Unit,
@@ -98,6 +103,7 @@ fun CoreScreen(
     modifier: Modifier = Modifier
 ) {
     var inputText by remember { mutableStateOf("") }
+    var isPortraitExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val extraColors = LocalJarvisColors.current
 
@@ -109,28 +115,48 @@ fun CoreScreen(
 
     val quickCommands = remember(preferences.assistantName) {
         listOf(
+            "Aaj mood thoda off hai",
+            "Kaise ho? Baat karein?",
             "Instagram kholo",
             "Brightness 50% karo",
             "CapCut mein editing karo",
-            "YouTube par coding lecture search karo",
+            "YouTube par relaxing music chalao",
             "Rahul ko WhatsApp message bhejo",
             "${preferences.assistantName}, remember my CapCut preference 1080p 60fps"
         )
     }
 
+    val latestAssistantReply = remember(uiState.conversation) {
+        uiState.conversation.lastOrNull { !it.isUser }?.text.orEmpty()
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        MaterialTheme.colorScheme.background
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Subtle full-bleed atmospheric portrait backdrop for cohesive main theme
+        Image(
+            painter = painterResource(id = R.drawable.jarvis_character_main),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            alpha = 0.14f,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+                        )
                     )
                 )
-            )
-    ) {
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -178,6 +204,21 @@ fun CoreScreen(
                     Spacer(modifier = Modifier.width(4.dp))
 
                     IconButton(
+                        onClick = { onToggleBackgroundMode(!preferences.backgroundModeEnabled) },
+                        modifier = Modifier.testTag("background_mode_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Layers,
+                            contentDescription = "Toggle running ${preferences.assistantName} in background",
+                            tint = if (preferences.backgroundModeEnabled || uiState.isBackgroundRunning) {
+                                extraColors.verified
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    IconButton(
                         onClick = { onToggleWakeWord(!preferences.wakeWordEnabled) },
                         modifier = Modifier.testTag("wake_word_toggle_button")
                     ) {
@@ -214,33 +255,38 @@ fun CoreScreen(
             }
 
             // Animated Talking Character Centerpiece
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (isPortraitExpanded) Modifier.weight(1f) else Modifier)
                     .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    JarvisOrb(
-                        assistantName = preferences.assistantName,
-                        voiceStatus = uiState.voiceStatus,
-                        aiState = uiState.processingState,
-                        rmsLevel = uiState.rmsLevel,
-                        onClick = onVoiceOrbTap
-                    )
-                    if (uiState.partialTranscript.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = "\"${uiState.partialTranscript}\"",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
+                JarvisOrb(
+                    assistantName = preferences.assistantName,
+                    voiceStatus = uiState.voiceStatus,
+                    aiState = uiState.processingState,
+                    rmsLevel = uiState.rmsLevel,
+                    latestReply = latestAssistantReply,
+                    detectedFeeling = uiState.detectedFeeling,
+                    isBackgroundRunning = uiState.isBackgroundRunning || preferences.backgroundModeEnabled,
+                    isExpanded = isPortraitExpanded,
+                    onToggleExpand = { isPortraitExpanded = !isPortraitExpanded },
+                    onClick = onVoiceOrbTap,
+                    modifier = if (isPortraitExpanded) Modifier.weight(1f) else Modifier
+                )
+                if (uiState.partialTranscript.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "\"${uiState.partialTranscript}\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -266,23 +312,25 @@ fun CoreScreen(
                 )
             }
 
-            // Conversation Log
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(uiState.conversation, key = { it.id }) { entry ->
-                    ConversationBubble(
-                        assistantName = preferences.assistantName,
-                        entry = entry,
-                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-                        onOpenWriteSettings = onOpenWriteSettings,
-                        onRequestPermission = onRequestPermission
-                    )
+            // Conversation Log (hidden only when portrait focus mode is expanded)
+            if (!isPortraitExpanded) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(uiState.conversation, key = { it.id }) { entry ->
+                        ConversationBubble(
+                            assistantName = preferences.assistantName,
+                            entry = entry,
+                            onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                            onOpenWriteSettings = onOpenWriteSettings,
+                            onRequestPermission = onRequestPermission
+                        )
+                    }
                 }
             }
 
@@ -543,7 +591,8 @@ private fun ConversationBubble(
                             text = "${assistantName.uppercase()} • ${entry.statusBadge}",
                             style = MaterialTheme.typography.labelSmall,
                             color = when (entry.statusBadge) {
-                                "DONE", "ACTIVE", "READY" -> extraColors.verified
+                                "DONE", "ACTIVE", "READY", "HAPPY" -> extraColors.verified
+                                "CARING", "FRIENDLY" -> extraColors.lotus
                                 "CONFIRM", "CLARIFY" -> extraColors.warning
                                 "FAILED", "BLOCKED", "ERROR", "TIMEOUT" -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.primary

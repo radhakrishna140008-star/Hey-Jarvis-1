@@ -74,6 +74,8 @@ fun MemoryPrivacyScreen(
     onPreviewVoice: () -> Unit,
     onVoiceFeedbackChange: (Boolean) -> Unit,
     onWakeWordChange: (Boolean) -> Unit,
+    onBackgroundModeChange: (Boolean) -> Unit,
+    onFriendlyCompanionChange: (Boolean) -> Unit,
     onConfirmCallsChange: (Boolean) -> Unit,
     onConciseRepliesChange: (Boolean) -> Unit,
     onSaveMemory: (MemoryCategory, String, String) -> Unit,
@@ -305,6 +307,20 @@ fun MemoryPrivacyScreen(
                             )
                         }
                     }
+
+                    PreferenceSwitchRow(
+                        title = "Friendly & Emotional Companion",
+                        subtitle = "Understand your feelings and chat warmly like a supportive friend",
+                        checked = preferences.friendlyCompanionMode,
+                        onCheckedChange = onFriendlyCompanionChange
+                    )
+
+                    PreferenceSwitchRow(
+                        title = "Run in Background (Always-Ready)",
+                        subtitle = "Keep a silent notification so she hears 'Hey ${preferences.assistantName}' and helps even when using other apps",
+                        checked = preferences.backgroundModeEnabled,
+                        onCheckedChange = onBackgroundModeChange
+                    )
 
                     PreferenceSwitchRow(
                         title = "Wake-Word Standby ('Hey ${preferences.assistantName}')",

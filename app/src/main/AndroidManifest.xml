@@ -7,8 +7,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Voice commands (requested explicitly at runtime with visible indicator) -->
+    <!-- Voice commands & background assistant service -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Contact resolution & calling (requested at runtime, confirmed before sensitive actions) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -51,6 +54,7 @@
     </queries>
 
     <application
+        android:name=".JarvisApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -84,6 +88,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/jarvis_accessibility_config" />
         </service>
+
+        <service
+            android:name=".service.JarvisBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>

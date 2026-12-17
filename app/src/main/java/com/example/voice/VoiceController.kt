@@ -70,6 +70,7 @@ class VoiceController(
     private var isSingleShotCapture = false
 
     private var speakJob: Job? = null
+    private var ttsPulseJob: Job? = null
     private var activeAudioTrack: AudioTrack? = null
     private var activeMediaPlayer: MediaPlayer? = null
 
@@ -119,6 +120,7 @@ class VoiceController(
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         _voiceStatus.value = VoiceStatus.SPEAKING
+                        startLocalTtsPulse()
                     }
 
                     override fun onDone(utteranceId: String?) {
@@ -351,7 +353,22 @@ class VoiceController(
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_${System.currentTimeMillis()}")
     }
 
+    private fun startLocalTtsPulse() {
+        ttsPulseJob?.cancel()
+        ttsPulseJob = audioScope.launch {
+            var t = 0.0
+            while (isActive && _voiceStatus.value == VoiceStatus.SPEAKING) {
+                val wave = ((kotlin.math.sin(t) * 0.5 + 0.5) * 0.55 + (kotlin.math.sin(t * 2.3) * 0.25 + 0.25)).toFloat()
+                _rmsLevel.value = wave.coerceIn(0.18f, 0.92f)
+                t += 0.42
+                kotlinx.coroutines.delay(55L)
+            }
+        }
+    }
+
     private fun onSpeechPlaybackFinished() {
+        ttsPulseJob?.cancel()
+        ttsPulseJob = null
         _rmsLevel.value = 0f
         if (wakeStandbyActive) {
             startRecognizerInternal(singleShot = false)
@@ -363,6 +380,8 @@ class VoiceController(
     private fun stopSpeechPlaybackOnly() {
         speakJob?.cancel()
         speakJob = null
+        ttsPulseJob?.cancel()
+        ttsPulseJob = null
         runCatching { activeAudioTrack?.pause(); activeAudioTrack?.flush(); activeAudioTrack?.release() }
         activeAudioTrack = null
         runCatching { activeMediaPlayer?.stop(); activeMediaPlayer?.release() }

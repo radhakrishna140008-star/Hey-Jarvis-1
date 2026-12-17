@@ -15,40 +15,40 @@ data class JarvisSemanticColors(
     val warningContainer: Color = AmberContainer,
     val verified: Color = VerifiedEmerald,
     val verifiedContainer: Color = EmeraldVerifiedBg,
-    val lotus: Color = LotusPink,
-    val lotusContainer: Color = LotusContainer,
-    val gold: Color = AntiqueGold,
-    val goldContainer: Color = GoldContainer,
-    val cardSurface: Color = JadeCard,
-    val elevatedSurface: Color = JadeElevated
+    val lotus: Color = RoseBlush,
+    val lotusContainer: Color = RoseBlushContainer,
+    val gold: Color = PearlGold,
+    val goldContainer: Color = PearlGoldContainer,
+    val cardSurface: Color = DuskCard,
+    val elevatedSurface: Color = DuskElevated
 )
 
 val LocalJarvisColors = staticCompositionLocalOf { JarvisSemanticColors() }
 
 private val JarvisPortraitColorScheme = darkColorScheme(
-    primary = EmeraldSilk,
-    onPrimary = Color(0xFF032318),
-    primaryContainer = EmeraldContainerDeep,
-    onPrimaryContainer = EmeraldGlow,
-    secondary = LotusPink,
-    onSecondary = Color(0xFF340821),
-    secondaryContainer = LotusContainer,
-    onSecondaryContainer = LotusLight,
-    tertiary = AntiqueGold,
-    onTertiary = Color(0xFF2B1E03),
-    tertiaryContainer = GoldContainer,
-    onTertiaryContainer = GoldLight,
-    background = ObsidianVelvet,
+    primary = PearlGold,
+    onPrimary = Color(0xFF281B05),
+    primaryContainer = PearlGoldContainer,
+    onPrimaryContainer = ChikankariIvory,
+    secondary = RoseBlush,
+    onSecondary = Color(0xFF33110E),
+    secondaryContainer = RoseBlushContainer,
+    onSecondaryContainer = RoseBlushLight,
+    tertiary = WarmAmber,
+    onTertiary = Color(0xFF2A1B06),
+    tertiaryContainer = WarmAmberContainer,
+    onTertiaryContainer = WarmAmberLight,
+    background = CharcoalNight,
     onBackground = IvoryText,
-    surface = JadeSurface,
+    surface = DuskSlateSurface,
     onSurface = IvoryText,
-    surfaceVariant = JadeCard,
-    onSurfaceVariant = SageMutedText,
-    outline = JadeOutline,
+    surfaceVariant = DuskCard,
+    onSurfaceVariant = WarmMutedText,
+    outline = DuskOutline,
     error = CrimsonError,
-    onError = Color(0xFF2B050E),
+    onError = Color(0xFF2B050B),
     errorContainer = CrimsonContainer,
-    onErrorContainer = Color(0xFFFFD9DF)
+    onErrorContainer = Color(0xFFFFD9DE)
 )
 
 private val JarvisShapes = Shapes(

@@ -1,22 +1,26 @@
 package com.example.ui.components
 
-import android.os.Build
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,11 +28,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,28 +47,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
-import coil.request.ImageRequest
 import com.example.R
 import com.example.ui.AiProcessingState
 import com.example.ui.theme.LocalJarvisColors
 import com.example.voice.VoiceStatus
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
@@ -69,89 +71,113 @@ fun JarvisOrb(
     voiceStatus: VoiceStatus,
     aiState: AiProcessingState,
     rmsLevel: Float,
+    latestReply: String,
+    detectedFeeling: String,
+    isBackgroundRunning: Boolean,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val extraColors = LocalJarvisColors.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val lotusColor = extraColors.lotus
-    val goldColor = extraColors.gold
+    val roseColor = extraColors.lotus
+    val verifiedColor = extraColors.verified
 
-    val gifImageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    add(ImageDecoderDecoder.Factory())
-                } else {
-                    add(GifDecoder.Factory())
-                }
-            }
-            .build()
-    }
+    val isSpeaking = voiceStatus == VoiceStatus.SPEAKING
+    val isListening = voiceStatus == VoiceStatus.LISTENING
+    val isThinking = aiState is AiProcessingState.Thinking
 
     val activeColor = when {
-        aiState is AiProcessingState.Thinking -> goldColor
-        voiceStatus == VoiceStatus.LISTENING -> primaryColor
-        voiceStatus == VoiceStatus.SPEAKING -> lotusColor
-        voiceStatus == VoiceStatus.WAKE_STANDBY -> goldColor
+        isSpeaking -> roseColor
+        isListening -> primaryColor
+        isThinking -> extraColors.gold
+        voiceStatus == VoiceStatus.WAKE_STANDBY -> verifiedColor
         else -> primaryColor
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "talking_jarvis_aura")
-    val outerAngle by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "talking_character_stage")
+    val wavePhase by infiniteTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 360f,
+        targetValue = 6.28318f,
         animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = if (aiState is AiProcessingState.Thinking || voiceStatus == VoiceStatus.SPEAKING || voiceStatus == VoiceStatus.LISTENING) 4200 else 11000,
-                easing = LinearEasing
-            )
+            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "outer_rotation"
+        label = "wave_phase"
     )
-    val innerAngle by infiniteTransition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
+    val talkSway by infiniteTransition.animateFloat(
+        initialValue = -1.1f,
+        targetValue = 1.1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8000, easing = LinearEasing)
-        ),
-        label = "inner_rotation"
-    )
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300),
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulse"
+        label = "talk_sway"
+    )
+    val idleBreath by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.018f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "idle_breath"
+    )
+
+    val voiceScale by animateFloatAsState(
+        targetValue = when {
+            isSpeaking -> 1.015f + (rmsLevel * 0.045f)
+            isListening -> 1.012f + (rmsLevel * 0.03f)
+            else -> idleBreath
+        },
+        animationSpec = tween(durationMillis = 95),
+        label = "voice_scale"
+    )
+    val voiceBounceY by animateFloatAsState(
+        targetValue = if (isSpeaking) -(rmsLevel * 8f) else 0f,
+        animationSpec = tween(durationMillis = 95),
+        label = "voice_bounce_y"
     )
 
     val statusText = when {
-        aiState is AiProcessingState.Thinking -> "THINKING..."
-        voiceStatus == VoiceStatus.LISTENING -> "LISTENING"
-        voiceStatus == VoiceStatus.SPEAKING -> "SPEAKING"
-        voiceStatus == VoiceStatus.WAKE_STANDBY -> "WAKE: \"HEY ${assistantName.uppercase()}\""
-        else -> "TAP PORTRAIT TO TALK"
+        isThinking -> "${assistantName.uppercase()} IS THINKING..."
+        isListening -> "LISTENING TO YOU..."
+        isSpeaking -> "${assistantName.uppercase()} IS TALKING TO YOU"
+        voiceStatus == VoiceStatus.WAKE_STANDBY -> "READY • SAY \"HEY ${assistantName.uppercase()}\""
+        else -> "TAP TO TALK WITH ${assistantName.uppercase()}"
     }
 
-    val icon = when {
-        aiState is AiProcessingState.Thinking -> Icons.Filled.Psychology
-        voiceStatus == VoiceStatus.SPEAKING -> Icons.Filled.VolumeUp
-        voiceStatus == VoiceStatus.LISTENING -> Icons.Filled.GraphicEq
+    val statusIcon = when {
+        isThinking -> Icons.Filled.Psychology
+        isSpeaking -> Icons.Filled.VolumeUp
+        isListening -> Icons.Filled.GraphicEq
         else -> Icons.Filled.Mic
     }
 
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        // Large unobstructed character portrait card
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(
+                width = if (isSpeaking || isListening) 2.5.dp else 1.2.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        activeColor.copy(alpha = if (isSpeaking || isListening) 0.98f else 0.55f),
+                        roseColor.copy(alpha = 0.72f),
+                        primaryColor.copy(alpha = 0.55f)
+                    )
+                )
+            ),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = if (isSpeaking || isListening) 12.dp else 5.dp,
             modifier = Modifier
-                .size(164.dp)
-                .clip(CircleShape)
+                .fillMaxWidth()
+                .then(if (isExpanded) Modifier.weight(1f) else Modifier.height(290.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = ripple(bounded = true, color = activeColor),
@@ -160,134 +186,215 @@ fun JarvisOrb(
                 )
                 .testTag("jarvis_voice_orb")
         ) {
-            // Animated Emerald, Lotus Pink & Gold voice-reactive aura
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val minDim = size.minDimension
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val reactiveScale = if (voiceStatus == VoiceStatus.LISTENING || voiceStatus == VoiceStatus.SPEAKING) {
-                    1f + (rmsLevel * 0.14f)
-                } else {
-                    pulse
-                }
-
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            activeColor.copy(alpha = 0.34f),
-                            lotusColor.copy(alpha = 0.14f),
-                            activeColor.copy(alpha = 0f)
-                        ),
-                        center = center,
-                        radius = (minDim / 2f) * reactiveScale
-                    ),
-                    radius = (minDim / 2f) * reactiveScale,
-                    center = center
-                )
-
-                rotate(outerAngle, pivot = center) {
-                    val rOuter = minDim * 0.45f
-                    val arcSize = Size(rOuter * 2, rOuter * 2)
-                    val topLeft = Offset(center.x - rOuter, center.y - rOuter)
-                    for (i in 0 until 4) {
-                        drawArc(
-                            color = if (i % 2 == 0) activeColor.copy(alpha = 0.85f) else goldColor.copy(alpha = 0.78f),
-                            startAngle = i * 90f + 12f,
-                            sweepAngle = 62f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                }
-
-                rotate(innerAngle, pivot = center) {
-                    val rInner = minDim * 0.405f
-                    val arcSize = Size(rInner * 2, rInner * 2)
-                    val topLeft = Offset(center.x - rInner, center.y - rInner)
-                    for (i in 0 until 3) {
-                        drawArc(
-                            color = lotusColor.copy(alpha = 0.65f),
-                            startAngle = i * 120f + 18f,
-                            sweepAngle = 72f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                }
-
-                // Live voice waveform bars around the portrait when speaking or listening
-                if (voiceStatus == VoiceStatus.LISTENING || voiceStatus == VoiceStatus.SPEAKING) {
-                    val ticks = 28
-                    val baseR = minDim * 0.415f
-                    for (i in 0 until ticks) {
-                        val theta = (i.toFloat() / ticks) * (2f * PI.toFloat())
-                        val wave = sin((outerAngle * 0.1f) + i * 0.9f)
-                        val amp = (0.3f + rmsLevel * 0.95f) * (wave * 0.5f + 0.5f)
-                        val len = 3.dp.toPx() + amp * 9.dp.toPx()
-                        val start = Offset(
-                            center.x + cos(theta) * baseR,
-                            center.y + sin(theta) * baseR
-                        )
-                        val end = Offset(
-                            center.x + cos(theta) * (baseR + len),
-                            center.y + sin(theta) * (baseR + len)
-                        )
-                        drawLine(
-                            color = if (i % 2 == 0) activeColor else goldColor,
-                            start = start,
-                            end = end,
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-            }
-
-            // Reference Indian Girl Animated GIF Portrait
-            Box(
-                modifier = Modifier
-                    .size(124.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(2.dp, activeColor.copy(alpha = 0.85f), CircleShape)
-            ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data("file:///android_asset/jarvis_character.gif")
-                        .build(),
-                    imageLoader = gifImageLoader,
-                    contentDescription = "$assistantName animated portrait",
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = R.drawable.jarvis_character_main),
+                    contentDescription = "$assistantName character portrait",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = voiceScale
+                            scaleY = voiceScale
+                            translationY = voiceBounceY
+                            rotationZ = if (isSpeaking) talkSway * (0.4f + rmsLevel * 0.6f) else 0f
+                        }
                 )
+
+                // Warm luminous glow along the bottom edge only so her face & outfit remain crystal clear
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(86.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                )
+
+                // Top-left live talking/listening + feeling & background pills
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, activeColor.copy(alpha = 0.65f)),
+                        shape = CircleShape
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = activeColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeColor
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val feelingLabel = when (detectedFeeling.lowercase()) {
+                            "sad", "lonely" -> "CARING • HERE FOR YOU"
+                            "stressed", "tired", "frustrated" -> "SUPPORTIVE • TAKE IT EASY"
+                            "happy", "excited", "grateful" -> "CHEERING WITH YOU"
+                            else -> ""
+                        }
+                        if (feelingLabel.isNotEmpty()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, roseColor.copy(alpha = 0.6f)),
+                                shape = CircleShape
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Favorite,
+                                        contentDescription = null,
+                                        tint = roseColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = feelingLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = roseColor
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isBackgroundRunning) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, verifiedColor.copy(alpha = 0.6f)),
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "BG ACTIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = verifiedColor,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Top-right full-portrait focus mode toggle
+                Surface(
+                    color = MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
+                    IconButton(
+                        onClick = onToggleExpand,
+                        modifier = Modifier.testTag("toggle_portrait_expand_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            contentDescription = if (isExpanded) "Show chat history" else "Focus full portrait",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                // Bottom live talking waveform equalizer
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AnimatedVisibility(visible = isSpeaking || isListening || isThinking) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(26.dp)
+                        ) {
+                            val barCount = 30
+                            val spacing = size.width / barCount
+                            val barWidth = (spacing * 0.48f).coerceAtLeast(3.dp.toPx())
+                            for (i in 0 until barCount) {
+                                val centerWeight = 1f - kotlin.math.abs((i - barCount / 2f) / (barCount / 2f)) * 0.6f
+                                val wave = (sin(wavePhase + i * 0.55f) * 0.5f + 0.5f)
+                                val energy = if (isThinking) 0.4f else (0.28f + rmsLevel * 0.95f)
+                                val h = (4.dp.toPx() + wave * energy * size.height * centerWeight)
+                                    .coerceAtMost(size.height)
+                                val x = i * spacing + (spacing - barWidth) / 2f
+                                val y = (size.height - h) / 2f
+                                drawRoundRect(
+                                    color = if (i % 2 == 0) activeColor else roseColor,
+                                    topLeft = Offset(x, y),
+                                    size = Size(barWidth, h),
+                                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+        // Character's Live Spoken Dialogue Bubble right beneath her portrait
+        if (latestReply.isNotBlank()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    1.dp,
+                    if (isSpeaking) roseColor.copy(alpha = 0.8f) else MaterialTheme.colorScheme.outline
+                ),
+                shape = RoundedCornerShape(
+                    topStart = 6.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 18.dp,
+                    bottomEnd = 18.dp
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = activeColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = activeColor
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.VolumeUp,
+                        contentDescription = null,
+                        tint = if (isSpeaking) roseColor else primaryColor,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .padding(top = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = latestReply,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (isExpanded) 5 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

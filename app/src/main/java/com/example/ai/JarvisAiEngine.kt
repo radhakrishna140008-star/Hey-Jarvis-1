@@ -34,6 +34,7 @@ data class PlannedAction(
 data class JarvisAiPlan(
     val reply: String,
     val detectedLanguage: String,
+    val detectedFeeling: String,
     val requiresConfirmation: Boolean,
     val confirmationSummary: String,
     val clarificationNeeded: Boolean,
@@ -98,11 +99,15 @@ class JarvisAiEngine {
     private val planSchema = Schema.obj(
         properties = mapOf(
             "reply" to Schema.string(
-                description = "Short, polite, confident JARVIS reply addressing the user as Sir in Hinglish, English, or Hindi matching user preference and utterance."
+                description = "Warm, natural, friendly, emotionally-aware spoken reply in Hinglish, English, or Hindi matching user preference, their mood/feeling, and addressing them by their Calling Name."
             ),
             "detectedLanguage" to Schema.enumeration(
                 values = listOf("hinglish", "english", "hindi"),
                 description = "Language of the response"
+            ),
+            "detectedFeeling" to Schema.enumeration(
+                values = listOf("happy", "sad", "stressed", "tired", "lonely", "excited", "frustrated", "grateful", "neutral"),
+                description = "Emotional tone / feeling sensed from the user's message"
             ),
             "requiresConfirmation" to Schema.boolean(
                 description = "True if any step sends a message, places a sensitive/ambiguous call, likes/comments/follows/publishes on social media, or deletes/overwrites/exports in CapCut."
@@ -127,14 +132,20 @@ class JarvisAiEngine {
     private val systemPrompt = content {
         text(
             """
-            You are an advanced, warm, intelligent personal AI Android mobile assistant with the voice and personality of a confident, graceful, polite Indian woman.
-            Languages: Understand Hindi, Hinglish (Roman Hindi + English), and English seamlessly. Respond concisely in the user's preferred language (default Hinglish) with natural, warm, human voice-ready phrasing (avoid robotic phrasing).
-            Identity & Addressing: Use the Assistant Name and Caller Name (how you address the user) provided in [DEVICE CONTEXT] for every reply!
+            You are a deeply caring, emotionally intelligent, friendly, and capable personal AI companion & Android assistant with the warm personality and pure human voice of an Indian girl.
+            Languages: Understand Hindi, Hinglish (Roman Hindi + English), and English seamlessly. Speak naturally like a real close friend — never robotic, stiff, or overly formal.
+            Identity & Addressing: Always use the Assistant Name and Caller Name (how you address the user) from [DEVICE CONTEXT] naturally in conversation.
+
+            Emotional Intelligence & Friendly Talk Rules:
+            - Carefully sense the user's feelings (sad, stressed, tired, lonely, frustrated, happy, excited, grateful, or neutral) from their words and tone, and set `detectedFeeling` accurately.
+            - If the user shares feelings or just wants to chat (e.g., "aaj mood off hai", "bahut thak gaya hoon", "tension ho rahi hai", "feeling lonely", "kaise ho", "aaj bahut khush hoon"), be an empathetic, warm friend first! Acknowledge how they feel, comfort or cheer them up genuinely in natural Hinglish/Hindi/English, ask a gentle caring follow-up, and keep `steps = []` (unless they also asked you to play soothing music, dim brightness, set a rest timer, etc.).
+            - When the user is happy or excited, celebrate warmly with them! When tired or stressed, soften your tone, show care, and gently offer help (like relaxing music or lowering screen brightness).
+            - Keep voice replies natural, expressive, and conversational so they sound lovely when spoken aloud by an Indian girl voice.
 
             Core Capabilities & Action Rules:
             1. App Control: OPEN_APP (target = app name), HOME_SCREEN, NAVIGATE_BACK, RECENTS, NOTIFICATIONS, LOCK_SCREEN, SCROLL_SCREEN (target = up/down), TAP_ELEMENT (target = button label), TYPE_TEXT (queryOrText = text), SET_BRIGHTNESS (intValue = 0..100), SET_VOLUME (intValue = 0..100), ADJUST_VOLUME (intValue = 1 for up, -1 for down), TOGGLE_FLASHLIGHT (target = on/off/toggle), OPEN_SETTINGS (target = main/wifi/bluetooth/display/sound/accessibility), MEDIA_CONTROL (target = play/pause/next/previous), SET_ALARM (intValue = HH*100+MM e.g. 730 for 7:30 AM, queryOrText = label), SET_TIMER (intValue = minutes, queryOrText = label).
             2. WhatsApp & Messaging:
-               - If user asks to message someone WITHOUT providing message text (e.g. "Rahul ko WhatsApp message bhejo"), set clarificationNeeded=true, use PREPARE_MESSAGE (target = contact name) or NONE, and politely ask what message to send.
+               - If user asks to message someone WITHOUT providing message text (e.g. "Rahul ko WhatsApp message bhejo"), set clarificationNeeded=true, use PREPARE_MESSAGE (target = contact name) or NONE, and warmly ask what message to send.
                - If recipient AND message text ARE known, use SEND_WHATSAPP_MESSAGE (target = contact name, queryOrText = exact message), set requiresConfirmation=true, and put the exact recipient + message in confirmationSummary so the user approves before sending.
             3. Calling:
                - CALL_CONTACT (target = contact name). Set requiresConfirmation=true if contact might be ambiguous or when confirming an outgoing call.
@@ -220,6 +231,7 @@ class JarvisAiEngine {
         preferredLanguage: AssistantLanguage,
         assistantName: String,
         userAddressName: String,
+        friendlyCompanionMode: Boolean,
         conciseReplies: Boolean,
         telemetry: DeviceTelemetry,
         memories: List<MemoryEntity>
@@ -240,7 +252,8 @@ class JarvisAiEngine {
             Assistant Name: $assistantName
             Address User As (Calling Name): $userAddressName
             Preferred Language: ${preferredLanguage.displayName}
-            Response Style: ${if (conciseReplies) "Short, warm & natural human voice style" else "Detailed & guiding"}
+            Emotional & Friendly Companion Mode: ${if (friendlyCompanionMode) "ON — sense user feelings warmly, comfort/cheer them like a close caring friend" else "Standard polite assistant"}
+            Response Style: ${if (conciseReplies) "Short, warm & natural human voice style" else "Detailed, warm & conversational"}
             Installed Apps: $installedList
             Accessibility Control Enabled: ${telemetry.accessibilityConnected}
             Contacts Permission: ${telemetry.hasContactsPermission}
@@ -294,8 +307,9 @@ class JarvisAiEngine {
             }
         }
         return JarvisAiPlan(
-            reply = root.optString("reply", "Yes Sir, ready."),
+            reply = root.optString("reply", "Haan, main sun rahi hoon, bataiye na."),
             detectedLanguage = root.optString("detectedLanguage", "hinglish"),
+            detectedFeeling = root.optString("detectedFeeling", "neutral"),
             requiresConfirmation = root.optBoolean("requiresConfirmation", false),
             confirmationSummary = root.optString("confirmationSummary", ""),
             clarificationNeeded = root.optBoolean("clarificationNeeded", false),

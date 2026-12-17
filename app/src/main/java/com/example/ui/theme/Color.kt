@@ -2,33 +2,33 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Emerald, Lotus Pink & Antique Gold theme inspired by the reference portrait
-val ObsidianVelvet = Color(0xFF080C0B)
-val JadeSurface = Color(0xFF0E1614)
-val JadeCard = Color(0xFF14211D)
-val JadeElevated = Color(0xFF1B2C27)
-val JadeOutline = Color(0xFF2B423B)
+// Chikankari Ivory, Warm Pearl Gold & Rose-Blush Charcoal theme matching the character portrait
+val CharcoalNight = Color(0xFF101413)
+val DuskSlateSurface = Color(0xFF171C1B)
+val DuskCard = Color(0xFF1E2523)
+val DuskElevated = Color(0xFF262F2D)
+val DuskOutline = Color(0xFF36423F)
 
-val EmeraldSilk = Color(0xFF18C98D)
-val EmeraldContainerDeep = Color(0xFF073B2A)
-val EmeraldGlow = Color(0xFF9DF7D3)
+val PearlGold = Color(0xFFE8BC75)
+val PearlGoldContainer = Color(0xFF423217)
+val ChikankariIvory = Color(0xFFF6F0E6)
 
-val LotusPink = Color(0xFFF472B6)
-val LotusContainer = Color(0xFF4B1633)
-val LotusLight = Color(0xFFFFD3EA)
+val RoseBlush = Color(0xFFEC9990)
+val RoseBlushContainer = Color(0xFF47211E)
+val RoseBlushLight = Color(0xFFFFDAD5)
 
-val AntiqueGold = Color(0xFFF2C464)
-val GoldContainer = Color(0xFF46340C)
-val GoldLight = Color(0xFFFFEAB8)
+val WarmAmber = Color(0xFFDAA45B)
+val WarmAmberContainer = Color(0xFF3E2D13)
+val WarmAmberLight = Color(0xFFFFE5BE)
 
-val VerifiedEmerald = Color(0xFF10B981)
-val EmeraldVerifiedBg = Color(0xFF083A2A)
+val VerifiedEmerald = Color(0xFF34D399)
+val EmeraldVerifiedBg = Color(0xFF0E3528)
 
 val AlertAmber = Color(0xFFF59E0B)
 val AmberContainer = Color(0xFF452B06)
 
-val CrimsonError = Color(0xFFFF637D)
-val CrimsonContainer = Color(0xFF4B1120)
+val CrimsonError = Color(0xFFFF6B7D)
+val CrimsonContainer = Color(0xFF4B141D)
 
-val IvoryText = Color(0xFFF7F4EC)
-val SageMutedText = Color(0xFFA9BEB5)
+val IvoryText = Color(0xFFF7F2EA)
+val WarmMutedText = Color(0xFFB9B3A9)

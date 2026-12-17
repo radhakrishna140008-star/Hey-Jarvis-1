@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -133,6 +134,17 @@ fun JarvisAppRoot(
         }
     }
 
+    val backgroundPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        viewModel.refreshTelemetry()
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            viewModel.deviceController.hasPermission(Manifest.permission.RECORD_AUDIO)
+        if (micGranted) {
+            viewModel.setBackgroundModeEnabled(true)
+        }
+    }
+
     LaunchedEffect(uiState.statusToast) {
         val msg = uiState.statusToast
         if (!msg.isNullOrBlank()) {
@@ -166,6 +178,28 @@ fun JarvisAppRoot(
         } else {
             pendingWakeAfterPermission = true
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val toggleBackgroundMode: (Boolean) -> Unit = { enable ->
+        if (!enable) {
+            viewModel.setBackgroundModeEnabled(false)
+        } else {
+            val missing = buildList {
+                if (!viewModel.deviceController.hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                    add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !viewModel.deviceController.hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (missing.isEmpty()) {
+                viewModel.setBackgroundModeEnabled(true)
+            } else {
+                backgroundPermissionLauncher.launch(missing.toTypedArray())
+            }
         }
     }
 
@@ -232,6 +266,7 @@ fun JarvisAppRoot(
                         preferences = preferences,
                         onVoiceOrbTap = activateMic,
                         onToggleWakeWord = toggleWakeWord,
+                        onToggleBackgroundMode = toggleBackgroundMode,
                         onToggleVoiceFeedback = viewModel::setVoiceFeedbackEnabled,
                         onCycleLanguage = {
                             val entries = AssistantLanguage.entries
@@ -283,6 +318,8 @@ fun JarvisAppRoot(
                         onPreviewVoice = viewModel::previewVoiceSample,
                         onVoiceFeedbackChange = viewModel::setVoiceFeedbackEnabled,
                         onWakeWordChange = toggleWakeWord,
+                        onBackgroundModeChange = toggleBackgroundMode,
+                        onFriendlyCompanionChange = viewModel::setFriendlyCompanionMode,
                         onConfirmCallsChange = viewModel::setConfirmBeforeCalls,
                         onConciseRepliesChange = viewModel::setConciseReplies,
                         onSaveMemory = viewModel::saveManualMemory,
