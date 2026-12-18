@@ -58,7 +58,7 @@ class JarvisAssistantRuntime private constructor(context: Context) {
     private val commandLogDao = db.commandLogDao()
     private val prefsRepo = PreferencesRepository(appContext)
     val deviceController = DeviceController(appContext)
-    private val aiEngine = JarvisAiEngine()
+    private val aiEngine = JarvisAiEngine(appContext)
 
     private val chatHistory = mutableListOf<Content>()
 

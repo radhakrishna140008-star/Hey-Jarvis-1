@@ -39,6 +39,24 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Verify or restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              if echo "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
+                printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              else
+                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+              fi
+              echo "Restored app/google-services.json from GitHub secret."
+            else
+              echo "::error::app/google-services.json is missing from the GitHub repository. Add a GitHub Repository Secret named GOOGLE_SERVICES_JSON containing app/google-services.json, or build the APK from AI Studio Settings."
+              exit 1
+            fi
+          fi
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 

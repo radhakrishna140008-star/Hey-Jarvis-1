@@ -19,6 +19,7 @@ import android.util.Log
 import com.example.data.local.AssistantLanguage
 import com.example.data.local.IndianGirlVoicePersona
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.InlineDataPart
@@ -204,6 +205,9 @@ class VoiceController(
 
     private suspend fun trySpeakWithGeminiHumanVoice(text: String): Boolean {
         return try {
+            if (FirebaseApp.getApps(appContext).isEmpty() && FirebaseApp.initializeApp(appContext) == null) {
+                return false
+            }
             _voiceStatus.value = VoiceStatus.SPEAKING
             val model = getOrCreateGeminiTtsModel(currentPersona, currentLanguage)
             val response = withTimeout(12_000L) {

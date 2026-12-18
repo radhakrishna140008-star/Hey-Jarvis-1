@@ -1,10 +1,12 @@
 package com.example.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.automation.DeviceTelemetry
 import com.example.data.local.AssistantLanguage
 import com.example.data.local.MemoryEntity
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -42,7 +44,9 @@ data class JarvisAiPlan(
     val steps: List<PlannedAction>
 )
 
-class JarvisAiEngine {
+class JarvisAiEngine(context: Context) {
+
+    private val appContext = context.applicationContext
 
     private val actionStepSchema = Schema.obj(
         properties = mapOf(
@@ -225,6 +229,18 @@ class JarvisAiEngine {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
 
+    private fun ensureFirebaseInitialized() {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            val app = FirebaseApp.initializeApp(appContext)
+            if (app == null) {
+                throw IllegalStateException(
+                    "Firebase configuration (google-services.json) is missing in this APK build. " +
+                        "Please add GOOGLE_SERVICES_JSON to GitHub Secrets before building, or generate the APK from AI Studio Settings."
+                )
+            }
+        }
+    }
+
     suspend fun planCommand(
         utterance: String,
         history: List<Content>,
@@ -236,6 +252,7 @@ class JarvisAiEngine {
         telemetry: DeviceTelemetry,
         memories: List<MemoryEntity>
     ): JarvisAiPlan {
+        ensureFirebaseInitialized()
         val installedList = telemetry.installedApps
             .filter { it.isInstalled }
             .joinToString(", ") { it.displayName }
